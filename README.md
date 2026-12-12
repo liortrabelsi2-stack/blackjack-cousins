@@ -12,4 +12,12 @@ Un blackjack à jouer à plusieurs, chacun sur son téléphone, sur le même Wi-
 
 Il y a aussi un mode **un seul téléphone**, où l'on se passe l'appareil.
 
+## Options (bouton Menu)
+- **Classement de la soirée** : podium et trophées (Roi du Blackjack, plus gros gain, le plus de mains gagnées).
+- **Donner ou prêter des jetons** : la banque peut offrir ou prêter des jetons à un joueur. Une dette s'affiche à côté de son nom, et il peut **rembourser** depuis son menu.
+- **Son** : sons de casino (cartes, jetons, fanfare). Activé par défaut.
+- **Conseils** : le jeu suggère la meilleure action (stratégie de base) et explique pourquoi.
+- **Assurance** : proposée quand la banque montre un As ; elle paie 2 pour 1 si la banque a un Blackjack.
+- **Chrono par tour** (dans le salon) : aucun, 20 s, 30 s ou 45 s. Passé ce délai, le joueur reste automatiquement.
+
 Tout le jeu tient dans `index.html`. Les téléphones se connectent entre eux avec [PeerJS](https://peerjs.com/) (inclus dans le fichier).
