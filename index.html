@@ -331,7 +331,12 @@ function pub(st){const o=JSON.parse(JSON.stringify(st));delete o.shoe;if(o.deale
 const S={mode:null,me:ls.get('bjc-id')||rid(),name:ls.get('bjc-name')||'',st:null,view:'home',err:'',conns:new Map(),peer:null,conn:null,code:'',status:'',seen:new Set(),timer:null,lastTurn:null,sound:ls.get('bjc-sound')!==false,tips:ls.get('bjc-tips')===true,newCards:0,panel:null,gN:50};
 ls.set('bjc-id',S.me);
 const PEER_PREFIX='bjcousins-v1-';
-function peerOpts(){const h=qs.get('peer');if(!h)return{debug:0};const[host,port]=h.split(':');return{host,port:+port||9000,path:'/',secure:false,debug:0}}
+// plusieurs serveurs d'aide : on prend le plus rapide qui répond
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}],sdpSemantics:'unified-plan'};
+function peerOpts(){const h=qs.get('peer');if(!h)return{debug:0,config:ICE};const[host,port]=h.split(':');return{host,port:+port||9000,path:'/',secure:false,debug:0,config:ICE}}
+// on prépare la connexion dès l'ouverture de la page, pour que « Rejoindre » soit instantané
+function prewarm(){if(S.pre||S.mode||!PeerC())return;try{const pr=new(PeerC())(peerOpts());S.pre=pr;pr.on('error',()=>{if(S.pre===pr){S.pre=null;try{pr.destroy()}catch(e){}}});pr.on('disconnected',()=>{try{if(!pr.destroyed)pr.reconnect()}catch(e){}})}catch(e){S.pre=null}}
 const PeerC=()=>window.Peer||(window.peerjs&&window.peerjs.Peer);
 function genCode(){const L='ABCDEFGHJKMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=L[Math.floor(Math.random()*L.length)];return c}
 
@@ -353,6 +358,7 @@ function doAct(a,v){
   const loc=S.mode==='local';const e=act(S.st,loc?viewer(S.st):S.me,a,v,loc);if(e)toast(e);commit()}
 
 function hostStart(code,st){
+  if(S.pre){try{S.pre.destroy()}catch(e){}S.pre=null}
   S.mode='host';S.code=code;S.st=st||newState(S.me);S.st.hostId=S.me;for(const p of S.st.players)p.online=false;addPlayer(S.st,S.me,S.name);
   S.view='table';S.status='Ouverture de la table…';render();save();
   const Peer=PeerC();if(!Peer){S.status='';S.err='Le module réseau n\'a pas chargé. Vérifie Internet.';render();return}
@@ -379,17 +385,22 @@ function clientJoin(code){
   S.mode='client';S.code=code;S.view='table';S.status='Connexion à la table '+code+'…';S.err='';render();
   const Peer=PeerC();if(!Peer){S.err='Le module réseau n\'a pas chargé. Vérifie Internet.';S.view='home';render();return}
   if(S.peer&&!S.peer.destroyed)S.peer.destroy();
-  const peer=new Peer(peerOpts());S.peer=peer;let ok=false;
+  const warm=S.pre&&S.pre.open&&!S.pre.destroyed?S.pre:null;S.pre=null;
+  const peer=warm||new Peer(peerOpts());S.peer=peer;let ok=false,tries=0,slow;
   const connect=()=>{
     if(S.mode!=='client'||peer.destroyed)return;
-    const c=peer.connect(PEER_PREFIX+code.toLowerCase(),{reliable:true});S.conn=c;
-    c.on('open',()=>{ok=true;S.status='';c.send({t:'hello',id:S.me,name:S.name});render()});
-    c.on('data',m=>{if(!m)return;if(m.t==='state'){S.st=m.s;render()}else if(m.t==='err')toast(m.m)});
-    c.on('close',()=>{if(S.mode!=='client')return;S.status='Connexion perdue… on réessaie';render();setTimeout(connect,2500)});
+    tries++;clearTimeout(slow);
+    const old=S.conn;const c=peer.connect(PEER_PREFIX+code.toLowerCase(),{reliable:true,serialization:'json'});S.conn=c;
+    if(old&&old!==c)try{old.close()}catch(e){}
+    // si rien après 6 s, on relance une tentative fraîche
+    slow=setTimeout(()=>{if(S.conn===c&&!c.open&&S.mode==='client'){S.status='Connexion lente… nouvel essai ('+(tries+1)+')';render();connect()}},6000);
+    c.on('open',()=>{if(S.conn!==c){try{c.close()}catch(e){}return}clearTimeout(slow);ok=true;S.status='';c.send({t:'hello',id:S.me,name:S.name});render()});
+    c.on('data',m=>{if(!m||S.conn!==c)return;if(m.t==='state'){S.st=m.s;render()}else if(m.t==='err')toast(m.m)});
+    c.on('close',()=>{if(S.mode!=='client'||S.conn!==c)return;clearTimeout(slow);S.status='Connexion perdue… on réessaie';render();setTimeout(()=>{if(S.conn===c)connect()},1000)});
   };
-  peer.on('open',connect);
+  if(peer.open)connect();else{S.status='Connexion au serveur…';render();peer.on('open',()=>{S.status='Connexion à la table '+code+'…';render();connect()})}
   peer.on('error',e=>{
-    if(e.type==='peer-unavailable'){if(!ok){S.mode=null;S.view='home';S.err='Table '+code+' introuvable. Vérifie le code, et que le téléphone qui a créé la table est allumé.';peer.destroy();render()}else{S.status='La table ne répond plus… on réessaie';render();setTimeout(connect,3000)}return}
+    if(e.type==='peer-unavailable'){clearTimeout(slow);if(!ok){S.mode=null;S.view='home';S.err='Table '+code+' introuvable. Vérifie le code, et que le téléphone qui a créé la table est allumé.';peer.destroy();render()}else{S.status='La table ne répond plus… on réessaie';render();setTimeout(connect,3000)}return}
     S.status='Souci réseau ('+e.type+')…';render()});
   peer.on('disconnected',()=>{setTimeout(()=>{try{if(!peer.destroyed)peer.reconnect()}catch(e){}},1500)});
 }
@@ -419,7 +430,7 @@ const pendFor=p=>S.pend??Math.min(p.bet||10,p.chips);
 const V=()=>S.mode==='client'?S.st:pub(S.st);
 function render(){
   const app=$('#app');
-  if(S.view==='home')app.innerHTML=homeHTML();
+  if(S.view==='home'){app.innerHTML=homeHTML();setTimeout(prewarm,300)}
   else if(S.view==='localsetup')app.innerHTML=localSetupHTML();
   else if(!S.st)app.innerHTML=`<div class="home"><h1 class="foil">Blackjack</h1><p class="sub">${esc(S.status||'…')}</p>${S.err?`<div class="err">${esc(S.err)}</div>`:''}<button class="ghost" data-a="leave">Retour</button></div>`;
   else if(S.st.phase==='lobby')app.innerHTML=lobbyHTML();
