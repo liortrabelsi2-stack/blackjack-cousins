@@ -240,9 +240,8 @@ function act(st,pid,a,v,local){
   case 'kick':if(!host||v===st.hostId)return'Non';st.players=st.players.filter(p=>p.id!==v);if(st.bankId===v)st.bankId='cpu';return;
   case 'rename':if(!me)return;me.name=String(v).slice(0,14)||me.name;return;
   case 'addlocal':if(!local)return;addPlayer(st,rid(),String(v).slice(0,14));return;
-  case 'refill':if(!me||me.chips>0)return'Non';me.chips=st.start;return;
   case 'bet':{if(st.phase!=='bet'||!me||me.id===st.bankId)return'Non';const b=Math.floor(+v);if(!(b>0)||b>me.chips)return'Mise impossible';me.bet=b;me.ready=true;
-    const wait=bettors(st).filter(p=>(p.online||local)&&!p.ready);if(!wait.length)return deal(st);return}
+    const wait=bettors(st).filter(p=>(p.online||local)&&!p.ready&&p.chips>0);if(!wait.length)return deal(st);return}
   case 'unbet':if(st.phase!=='bet'||!me)return;me.ready=false;return;
   case 'dealnow':if(!host||st.phase!=='bet')return'Non';return deal(st);
   case 'hit':if(!mine||st.phase!=='play')return'Pas ton tour';hand.cards.push(draw(st));{const t=total(hand.cards).t;if(t>=21){hand.done=true;nextTurn(st)}}return;
@@ -410,7 +409,7 @@ function totHTML(cs){if(!cs.length)return'';const{t,soft}=total(cs),hid=cs.some(
 
 // qui doit agir sur cet écran (mode un seul téléphone : celui dont c'est le tour)
 function viewer(st){if(S.mode!=='local')return S.me;
-  if(st.phase==='bet'){const w=bettors(st).find(p=>!p.ready);return w?w.id:null}
+  if(st.phase==='bet'){const w=bettors(st).find(p=>!p.ready&&p.chips>0);return w?w.id:null}
   if(st.phase==='play'&&st.turn)return st.turn.p;
   if(st.phase==='ins'){const w=inRound(st).find(p=>p.insQ);return w?w.id:null}
   if(st.phase==='dealer'&&st.bankId!=='cpu')return st.bankId;
@@ -481,7 +480,7 @@ function tableHTML(st){
   const bank=P(st,st.bankId),dc=st.dealer.cards;
   const cur=st.turn&&P(st,st.turn.p);
   let msg='';
-  if(st.phase==='bet')msg=st.note||'Faites vos mises !';
+  if(st.phase==='bet')msg=bettors(st).some(p=>p.chips>0)?(st.note||'Faites vos mises !'):'Fin de la partie';
   else if(st.phase==='play')msg=st.note&&st.round&&!cur?st.note:(cur?(cur.id===vid&&!local?'À toi de jouer !':'Tour de '+cur.name):'');
   else if(st.phase==='ins')msg='La banque montre un As : assurance ?';
   else if(st.phase==='dealer')msg=st.note||(autoBank(st)?'La banque joue…':'Tour de la banque : '+bankName(st));
@@ -531,7 +530,7 @@ function seatHTML(st,p,vid){const isTurn=st.turn&&st.turn.p===p.id;
   <div class="hd"><span class="nm">${esc(p.name)}${p.id===S.me&&S.mode!=='local'?' (toi)':''}</span><span>${p.debt>0?`<span class="debt">dette ${p.debt}</span> `:''}<span class="bal">${p.chips}</span></span></div>
   ${p.hands.length&&(p.insQ||p.ins>0||p.insRes)?`<div class="badge">${p.insQ?'Réfléchit à l\'assurance…':esc(p.insRes||'Assuré '+p.ins)}</div>`:''}
   ${p.hands.length?p.hands.map((h,i)=>`<div class="hand${isTurn&&st.turn.h===i&&p.hands.length>1?' cur':''}">${cardsHTML(h.cards)}<div class="meta">${totHTML(h.cards)}<span>Mise ${h.bet}${h.dbl?' (doublée)':''}</span>${h.res?`<span class="res ${h.res[0]}">${esc(h.res[1])}${h.gain>0?' +'+h.gain:''}</span>`:''}</div></div>`).join('')
-   :`<div class="small">${st.phase==='bet'?(p.ready?'A misé '+p.bet:(p.chips>0?'Choisit sa mise…':'Plus de jetons')):(p.online||S.mode==='local'?'Attend la prochaine manche':'Déconnecté')}</div>`}
+   :`<div class="small">${st.phase==='bet'?(p.ready?'A misé '+p.bet:(p.chips>0?'Choisit sa mise…':'Éliminé')):(p.online||S.mode==='local'?'Attend la prochaine manche':'Déconnecté')}</div>`}
   </div>`}
 
 function barHTML(st,me,vid,host,local){
@@ -540,11 +539,12 @@ function barInner(st,me,vid,host,local){
   const who=local&&me?`<p class="hint" style="margin:0">Passe le téléphone à <b>${esc(me.name)}</b></p>`:'';
   const cur=st.turn&&P(st,st.turn.p);
   if(st.phase==='bet'){
+    if(!bettors(st).some(p=>p.chips>0))return`<p class="big">Tout le monde est éliminé : la banque a gagné !</p><div class="btns"><button class="ghost" data-a="rank">Classement</button>${host?`<button class="gold" data-a="askreset">Nouvelle partie</button>`:''}</div>`;
     if(local&&!me)return`<p class="hint">Distribution…</p>`;
-    if(!me||me.id===st.bankId){const w=bettors(st).filter(p=>!p.ready&&(p.online||local)).map(p=>p.name);
+    if(!me||me.id===st.bankId){const w=bettors(st).filter(p=>!p.ready&&p.chips>0&&(p.online||local)).map(p=>p.name);
       return`<p class="big">${me?'Tu es la banque.':''} On attend les mises${w.length?' de '+esc(w.join(', ')):''}.</p>${host&&bettors(st).some(p=>p.ready)&&w.length?`<button class="ghost" data-a="dealnow">Distribuer sans attendre</button>`:''}`}
-    if(me.chips<=0&&!me.ready)return who+`<p class="big">Plus de jetons !</p><button class="gold" data-a="refill">Reprendre ${st.start} jetons</button>`;
-    if(me.ready)return`<p class="big">Mise : ${me.bet} jetons. On attend les autres…</p><button class="ghost" data-a="unbet">Changer ma mise</button>${host&&bettors(st).filter(p=>!p.ready&&p.online).length?`<button class="ghost" data-a="dealnow">Distribuer sans attendre</button>`:''}`;
+    if(me.chips<=0&&!me.ready)return`<p class="big">Tu n'as plus de jetons : tu es éliminé.</p><p class="hint" style="margin:0">Tu peux regarder la suite de la partie.</p>`;
+    if(me.ready)return`<p class="big">Mise : ${me.bet} jetons. On attend les autres…</p><button class="ghost" data-a="unbet">Changer ma mise</button>${host&&bettors(st).filter(p=>!p.ready&&p.online&&p.chips>0).length?`<button class="ghost" data-a="dealnow">Distribuer sans attendre</button>`:''}`;
     const b=pendFor(me);
     return who+`<p class="big">Ta mise : ${b} <span class="small">/ ${me.chips} jetons</span></p>
     <div class="chips">${[5,10,25,50,100].map(n=>`<button class="c${n}" data-a="add" data-v="${n}" ${b+n>me.chips?'disabled':''}>${n}</button>`).join('')}</div>

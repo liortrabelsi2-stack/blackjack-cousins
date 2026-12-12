@@ -10,6 +10,8 @@ Un blackjack à jouer à plusieurs, chacun sur son téléphone, sur le même Wi-
 3. Celui qui a créé la table choisit **qui est la banque** : l'ordinateur ou un des joueurs.
 4. Chacun mise, puis joue : Tirer, Rester, Doubler, Séparer. La banque tire jusqu'à 16 et reste à 17. Le Blackjack paie 3 pour 2.
 
+**Plus de jetons = éliminé** : il n'y a pas de recave. Seule la banque peut décider de donner ou prêter des jetons à un joueur. Quand tout le monde est éliminé, la banque a gagné.
+
 Il y a aussi un mode **un seul téléphone**, où l'on se passe l'appareil.
 
 ## Options (bouton Menu)
