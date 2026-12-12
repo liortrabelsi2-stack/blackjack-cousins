@@ -22,4 +22,4 @@ Il y a aussi un mode **un seul téléphone**, où l'on se passe l'appareil.
 - **Assurance** : proposée quand la banque montre un As ; elle paie 2 pour 1 si la banque a un Blackjack.
 - **Chrono par tour** (dans le salon) : aucun, 20 s, 30 s ou 45 s. Passé ce délai, le joueur reste automatiquement.
 
-Tout le jeu tient dans `index.html`. Les téléphones se connectent entre eux avec [PeerJS](https://peerjs.com/) (inclus dans le fichier).
+Tout le jeu tient dans `index.html`. Les appareils communiquent par des serveurs de messagerie publics et gratuits (MQTT sur WebSocket : EMQX, HiveMQ et Mosquitto, utilisés en même temps pour qu'une panne de l'un ne bloque rien). Les messages sont chiffrés avec le code de la table. Ça marche aussi bien en Wi-Fi qu'en 4G/5G.
